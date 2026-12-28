@@ -1,0 +1,145 @@
+import { test, expect } from '@playwright/test'
+import { samples } from '../src/snippets'
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Binary Search' })).toBeVisible()
+})
+
+test('line recall, peek, retry, and full completion', async ({ page }) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const input = page.getByRole('textbox', { name: 'Type from memory' })
+  await button('Start practice').click()
+  await expect(input).toHaveCount(0)
+  await page.locator('.right .current').click()
+  await expect(input).toBeFocused()
+  await page.keyboard.type('function bad')
+  await expect(input).toHaveAttribute('aria-invalid', 'true')
+  await expect(page.locator('.right')).not.toContainText('binarySearch')
+  await button('Peek at line').click()
+  await expect(page.locator('.right')).toContainText('binarySearch')
+  await expect(input).toHaveCount(0)
+  const lines = samples[0].code.split('\n')
+  for (const [index, line] of lines.entries()) {
+    if (!line) continue
+    await page.keyboard.press('Meta+Enter')
+    await expect(input).toHaveValue(line.match(/^ */)![0])
+    await page.keyboard.type(line.trimStart())
+    await expect(page.locator('.left .row').nth(index).locator('code')).toHaveText(line)
+  }
+  await expect(button('Practice again')).toBeVisible()
+  await expect(page.getByText('18 / 18 lines')).toBeVisible()
+})
+
+test('snippet library, persistence, block recall, and whole snippet recall', async ({ page }) => {
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const input = page.getByRole('textbox', { name: 'Type from memory' })
+  await button('Snippets').click()
+  await button('New snippet').click()
+  await page.getByLabel('Title').fill('Small example')
+  const sample = 'if (a) {\n  b();\n}\n\nc();'
+  await page.getByLabel('Code', { exact: true }).fill(sample)
+  await button('Save snippet').click()
+  await page.reload()
+  await expect(button('Small example')).toBeVisible()
+  await button('Settings').click()
+  await page.getByText(/Level 2 · Block/).click()
+  await button('Start practice').click()
+  await button('Hide block').click()
+  await page.keyboard.type('if (a) {')
+  await page.keyboard.press('Enter')
+  await expect(input).toHaveValue('if (a) {\n  ')
+  await page.keyboard.type('b();')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('}')
+  await button('Hide block').click()
+  await page.keyboard.type('c')
+  await button('Peek at block').click()
+  await expect(page.locator('.left')).toContainText('b();')
+  await button('Hide block').click()
+  await expect(input).toHaveValue('')
+  await page.keyboard.type('c();')
+  await expect(button('Practice again')).toBeVisible()
+  await page.locator('.level button').click()
+  await page.getByText(/Level 3 · Full/).click()
+  await button('Start practice').click()
+  await button('Hide snippet').click()
+  await expect(page.locator('.right code')).toHaveCount(0)
+  await input.fill(sample)
+  await expect(button('Practice again')).toBeVisible()
+  await button('Edit snippet').click()
+  await button('Delete snippet').click()
+  await button('Delete').click()
+  await expect(button('Binary Search')).toBeVisible()
+})
+
+test('multiline recall with automatic indentation and blank lines', async ({ page }) => {
+  await page.locator('.level button').click()
+  await page.getByText(/Level 3 · Full/).click()
+  await page.keyboard.press('Meta+Enter')
+  await page.keyboard.press('Meta+Enter')
+  const input = page.getByRole('textbox', { name: 'Type from memory' })
+  const lines = samples[0].code.split('\n')
+  for (const [i, line] of lines.entries()) {
+    if (i) await page.keyboard.press('Enter')
+    await page.keyboard.type(line.trimStart())
+    if (i < lines.length - 1) await expect(input).toHaveValue(lines.slice(0, i + 1).join('\n'))
+  }
+  await expect(page.getByText('18 / 18 lines')).toBeVisible()
+})
+
+test('wrapping and zoom preserve the logical lines and the active attempt', async ({ page }) => {
+  await page.setViewportSize({ width: 840, height: 700 })
+  const button = (name: string) => page.getByRole('button', { name, exact: true })
+  const input = page.getByRole('textbox', { name: 'Type from memory' })
+  const first = 'const message = "' + 'x'.repeat(127) + '";'
+  const second = 'console.log(message);'
+  await button('Edit snippet').click()
+  await page.getByRole('textbox', { name: 'Code' }).fill(first + '\n' + second)
+  await button('Save snippet').click()
+  const right = page.locator('.right')
+  const left = page.locator('.left')
+  const noOverflow = () =>
+    page
+      .locator('.pane, .entry textarea')
+      .evaluateAll((elements) => elements.every((el) => el.scrollWidth <= el.clientWidth))
+  const aligned = () =>
+    page.locator('.pane').evaluateAll((panes) => {
+      const [a, b] = panes.map((pane) => pane.querySelectorAll('.row')[1].getBoundingClientRect().top)
+      return Math.abs(a - b) < 1
+    })
+  await expect(right.locator('.row')).toHaveCount(2)
+  await expect(right.locator('code').first()).toHaveText(first)
+  expect(
+    await right
+      .locator('.row')
+      .first()
+      .evaluate((el) => el.clientHeight > 2 * parseFloat(getComputedStyle(el).lineHeight)),
+  ).toBe(true)
+  expect(await noOverflow()).toBe(true)
+  await button('Start practice').click()
+  await expect.poll(aligned).toBe(true)
+  await button('Hide line').click()
+  await input.fill(first.slice(0, -2))
+  await page.keyboard.press('ArrowLeft')
+  await button('Zoom in').click()
+  await expect(input).toBeFocused()
+  expect(await input.evaluate((el) => (el as HTMLTextAreaElement).selectionStart)).toBe(first.length - 3)
+  await expect(button('Reset zoom')).toHaveText('16 px')
+  await expect.poll(aligned).toBe(true)
+  expect(await noOverflow()).toBe(true)
+  await input.fill(first)
+  await expect(left.locator('code').first()).toHaveText(first)
+  await expect(page.getByText('1 / 2 lines')).toBeVisible()
+  await button('Zoom out').click()
+  await page.keyboard.press('Meta+=')
+  await page.setViewportSize({ width: 1100, height: 800 })
+  await expect.poll(aligned).toBe(true)
+  await button('Hide line').click()
+  await input.fill(second)
+  await expect(page.getByText('2 / 2 lines')).toBeVisible()
+  await page.reload()
+  await expect(button('Reset zoom')).toHaveText('16 px')
+  await button('Reset zoom').click()
+  await expect(button('Reset zoom')).toHaveText('15 px')
+})

@@ -1,0 +1,29 @@
+appId: app.practicano.desktop
+productName: Practicano
+directories:
+  output: release
+files:
+  - dist/**/*
+  - electron/main.cjs
+  - electron/preload.cjs
+  - "!node_modules/**/*"
+mac:
+  category: public.app-category.education
+  icon: build/Practicano.icns
+  identity: "-"
+  hardenedRuntime: false
+  target:
+    - target: dmg
+      arch: [arm64]
+dmg:
+  title: Practicano
+  artifactName: "${productName}-${version}-${arch}.${ext}"
+  writeUpdateInfo: false
+  contents:
+    - x: 140
+      y: 160
+      type: file
+    - x: 400
+      y: 160
+      type: link
+      path: /Applications
