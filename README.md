@@ -18,7 +18,20 @@ Download the latest Apple silicon installer from [GitHub Releases](https://githu
 
 The app opens in full screen on macOS. Use the top-right screen button to switch between full screen and a window. **⌘ +** and **⌘ −** zoom both code panes. **⌘ 0** resets the size. The controls at the bottom right do the same thing. Wrapped text keeps its original line number and counts as one line during practice.
 
-To rebuild on macOS, run `npm run dist:mac` after installing dependencies. The installer goes into `release/`. The app uses an ad hoc signature and has no Apple notarization.
+## Restore or re-export after a lab reset
+
+Install Git and Node.js 24 or newer. Sign in to GitHub as `orbin123` or with an account that has access to the private repository. With GitHub CLI, run `gh auth login` and `gh auth setup-git` to set up HTTPS access.
+
+```sh
+git clone https://github.com/orbin123/practicano.git
+cd practicano
+npm ci
+npm run dist:mac
+```
+
+Cloning restores the Git history and sets up `origin` automatically. The last command builds the Apple silicon installer on macOS and writes it to `release/Practicano-0.2.0-arm64.dmg` for version 0.2.0. The app uses an ad hoc signature. To work from the exact source for that release, run `git switch --detach v0.2.0` before `npm ci`.
+
+To preserve desktop exams, theory notes, snippets, and preferences across a reset, quit Practicano and copy `~/Library/Application Support/Practicano/Local Storage` to a location that will survive the reset. Restore that folder to the same path while the app is closed. Browser data is stored in its own browser profile and needs a separate backup.
 
 ## Practice
 
